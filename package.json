@@ -1,0 +1,27 @@
+{
+  "name": "ticket_booking",
+  "version": "1.0.0",
+  "description": "Minimal ticket booking system",
+  "packageManager": "yarn@1.22.22",
+  "repository": {
+    "type": "git",
+    "url": "git@personal:BirajKhanal/Ticket_Booking.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "ISC",
+  "author": "Biraj Khanal",
+  "private": true,
+  "workspaces": [
+    "backend"
+  ],
+  "scripts": {
+    "dev": "yarn workspace @ticket-booking/backend dev",
+    "test": "yarn workspace @ticket-booking/backend test",
+    "typecheck": "yarn workspace @ticket-booking/backend typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
