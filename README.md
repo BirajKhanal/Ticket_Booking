@@ -27,7 +27,10 @@ yarn db:up
 # 3. Set up the backend env file (the defaults work with the Docker setup)
 cp backend/.env.example backend/.env
 
-# 4. Start the API and the web app
+# 4. Create the tables and seed a concert with ticket tiers
+yarn db:setup
+
+# 5. Start the API and the web app
 yarn dev
 ```
 
@@ -44,9 +47,32 @@ Postgres runs on port **5433**, not the default 5432, so it doesn't clash if you
 | Command | What it does |
 | --- | --- |
 | `yarn db:down` | Stops Postgres (data is kept) |
-| `yarn db:reset` | Stops Postgres and wipes its data |
+| `yarn db:reset` | Stops Postgres and wipes its data. Run `yarn db:setup` again afterwards |
+| `yarn workspace @ticket-booking/backend db:migrate` | Runs pending migrations only |
+| `yarn workspace @ticket-booking/backend db:seed` | Seeds the concert only. Safe to run more than once |
 | `yarn typecheck` | Type-checks both apps |
 | `yarn build` | Builds both apps |
+
+## Database
+
+The schema lives in plain SQL files under `backend/src/db/migrations`. A small runner (`migrate.ts`) applies them in order and records what's been applied in a `schema_migrations` table. I went with a hand-rolled runner over a migration library since it's only a few lines and one less dependency. It takes a Postgres advisory lock first, so if several API instances start at once, only one of them runs migrations.
+
+Tables:
+
+- `events`: the concert (name, venue, start time in UTC)
+- `ticket_tiers`: VIP, Front Row and GA for an event, with price, total and available quantity
+- `bookings`: one per checkout attempt, with a status (`PENDING`, `CONFIRMED`, `FAILED`, `EXPIRED`) and an idempotency key
+- `booking_items`: how many tickets of each tier a booking holds, with the price at the time of booking
+
+A few decisions worth calling out:
+
+- **Prices are `NUMERIC(10, 2)`**, not floats, so money math is exact.
+- **`available_quantity` has a `CHECK` constraint** keeping it between 0 and the total. The booking code is what actually prevents overselling, but if it ever got that wrong, the database would reject the write instead of selling a ticket that doesn't exist.
+- **`(user_id, idempotency_key)` is unique**, so if the same request is retried (double click, flaky network), it maps to the same booking instead of creating a second one.
+- **Status uses `TEXT` with a `CHECK`** instead of a Postgres `ENUM`. Enums are awkward to change later, a check constraint isn't.
+- **Tier/event consistency** (a booking item's tier belongs to the booking's event) is enforced by the booking query rather than composite foreign keys, to keep the schema simple.
+
+The seed creates one concert, "Summer Night Live", with 50 VIP ($100), 100 Front Row ($50) and 500 GA ($10) tickets.
 
 ## Folder structure
 
@@ -57,7 +83,10 @@ Postgres runs on port **5433**, not the default 5432, so it doesn't clash if you
 │   │   ├── index.ts         # Express app, health check, graceful shutdown
 │   │   ├── config.ts        # reads and validates env vars
 │   │   └── db/
-│   │       ├── pool.ts      # shared Postgres connection pool
+│   │       ├── pool.ts      # shared Postgres connection pool + transaction helper
+│   │       ├── migrate.ts   # applies pending migrations
+│   │       ├── seed.ts      # seeds the concert and ticket tiers
+│   │       ├── migrations/  # schema, as numbered SQL files
 │   │       └── init/        # SQL Docker runs on first start (creates the test DB)
 │   └── .env.example
 ├── frontend/
