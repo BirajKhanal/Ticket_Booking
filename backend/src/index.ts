@@ -1,17 +1,9 @@
-import express, { type Express, type Request, type Response } from 'express';
+import { createApp } from './app.js';
+
 import { config } from './config.js';
 import { pool } from './db/pool.js';
 
-const app: Express = express();
-
-app.get('/api/health', async (_req: Request, res: Response) => {
-	try {
-		await pool.query('SELECT 1');
-		res.json({ ok: true, db: 'up' });
-	} catch {
-		res.status(503).json({ ok: false, db: 'down' });
-	}
-});
+const app = createApp();
 
 const server = app.listen(config.port, (error) => {
 	if (error) {
