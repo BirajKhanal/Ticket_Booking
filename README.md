@@ -44,14 +44,14 @@ Postgres runs on port **5433**, not the default 5432, so it doesn't clash if you
 
 ### Other scripts
 
-| Command | What it does |
-| --- | --- |
-| `yarn db:down` | Stops Postgres (data is kept) |
-| `yarn db:reset` | Stops Postgres and wipes its data. Run `yarn db:setup` again afterwards |
-| `yarn workspace @ticket-booking/backend db:migrate` | Runs pending migrations only |
-| `yarn workspace @ticket-booking/backend db:seed` | Seeds the concert only. Safe to run more than once |
-| `yarn typecheck` | Type-checks both apps |
-| `yarn build` | Builds both apps |
+| Command                                             | What it does                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------- |
+| `yarn db:down`                                      | Stops Postgres (data is kept)                                           |
+| `yarn db:reset`                                     | Stops Postgres and wipes its data. Run `yarn db:setup` again afterwards |
+| `yarn workspace @ticket-booking/backend db:migrate` | Runs pending migrations only                                            |
+| `yarn workspace @ticket-booking/backend db:seed`    | Seeds the concert only. Safe to run more than once                      |
+| `yarn typecheck`                                    | Type-checks both apps                                                   |
+| `yarn build`                                        | Builds both apps                                                        |
 
 ## Database
 

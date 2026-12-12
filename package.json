@@ -1,33 +1,36 @@
 {
-  "name": "ticket_booking",
-  "version": "1.0.0",
-  "description": "Minimal ticket booking system",
-  "packageManager": "yarn@1.22.22",
-  "repository": {
-    "type": "git",
-    "url": "git@personal:BirajKhanal/Ticket_Booking.git"
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "license": "ISC",
-  "author": "Biraj Khanal",
-  "private": true,
-  "workspaces": [
-    "backend",
-    "frontend"
-  ],
-  "scripts": {
-    "db:up": "docker compose up -d --wait",
-    "db:down": "docker compose down",
-    "db:reset": "docker compose down -v && docker compose up -d --wait",
-    "db:setup": "yarn workspace @ticket-booking/backend db:migrate && yarn workspace @ticket-booking/backend db:seed",
-    "dev": "concurrently  -n api,web -c blue,magenta \"yarn workspace @ticket-booking/backend dev\" \"yarn workspace @ticket-booking/frontend dev\"",
-    "test": "yarn workspace @ticket-booking/backend test",
-    "typecheck": "concurrently \"yarn workspace @ticket-booking/backend typecheck\" \"yarn workspace @ticket-booking/frontend typecheck\"",
-    "build": "concurrently \"yarn workspace @ticket-booking/backend build\" \"yarn workspace @ticket-booking/frontend build\""
-  },
-  "devDependencies": {
-    "concurrently": "^10.1.0"
-  }
+	"name": "ticket_booking",
+	"version": "1.0.0",
+	"description": "Minimal ticket booking system",
+	"packageManager": "yarn@1.22.22",
+	"repository": {
+		"type": "git",
+		"url": "git@personal:BirajKhanal/Ticket_Booking.git"
+	},
+	"engines": {
+		"node": ">=20"
+	},
+	"license": "ISC",
+	"author": "Biraj Khanal",
+	"private": true,
+	"workspaces": [
+		"backend",
+		"frontend"
+	],
+	"scripts": {
+		"db:up": "docker compose up -d --wait",
+		"db:down": "docker compose down",
+		"db:reset": "docker compose down -v && docker compose up -d --wait",
+		"db:setup": "yarn workspace @ticket-booking/backend db:migrate && yarn workspace @ticket-booking/backend db:seed",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"dev": "concurrently  -n api,web -c blue,magenta \"yarn workspace @ticket-booking/backend dev\" \"yarn workspace @ticket-booking/frontend dev\"",
+		"test": "yarn workspace @ticket-booking/backend test",
+		"typecheck": "concurrently \"yarn workspace @ticket-booking/backend typecheck\" \"yarn workspace @ticket-booking/frontend typecheck\"",
+		"build": "concurrently \"yarn workspace @ticket-booking/backend build\" \"yarn workspace @ticket-booking/frontend build\""
+	},
+	"devDependencies": {
+		"concurrently": "^10.1.0",
+		"prettier": "^3.10.2"
+	}
 }
