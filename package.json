@@ -18,6 +18,9 @@
     "frontend"
   ],
   "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && docker compose up -d --wait",
     "dev": "concurrently  -n api,web -c blue,magenta \"yarn workspace @ticket-booking/backend dev\" \"yarn workspace @ticket-booking/frontend dev\"",
     "test": "yarn workspace @ticket-booking/backend test",
     "typecheck": "concurrently \"yarn workspace @ticket-booking/backend typecheck\" \"yarn workspace @ticket-booking/frontend typecheck\"",
