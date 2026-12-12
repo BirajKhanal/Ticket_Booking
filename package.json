@@ -14,12 +14,14 @@
   "author": "Biraj Khanal",
   "private": true,
   "workspaces": [
-    "backend"
+    "backend",
+    "frontend"
   ],
   "scripts": {
-    "dev": "yarn workspace @ticket-booking/backend dev",
+    "dev": "concurrently  -n api,web -c blue,magenta \"yarn workspace @ticket-booking/backend dev\" \"yarn workspace @ticket-booking/frontend dev\"",
     "test": "yarn workspace @ticket-booking/backend test",
-    "typecheck": "yarn workspace @ticket-booking/backend typecheck"
+    "typecheck": "concurrently \"yarn workspace @ticket-booking/backend typecheck\" \"yarn workspace @ticket-booking/frontend typecheck\"",
+    "build": "concurrently \"yarn workspace @ticket-booking/backend build\" \"yarn workspace @ticket-booking/frontend build\""
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
