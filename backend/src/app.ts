@@ -1,7 +1,7 @@
 import express, { type Express } from 'express';
 
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
-import { healthRouter, eventsRouter } from './routes/index.js';
+import { healthRouter, eventsRouter, bookingsRouter } from './routes/index.js';
 
 export const createApp = () => {
 	const app: Express = express();
@@ -10,6 +10,7 @@ export const createApp = () => {
 
 	app.use('/api/health', healthRouter);
 	app.use('/api/events', eventsRouter);
+	app.use('/api/bookings', bookingsRouter);
 
 	app.use(notFoundHandler);
 	app.use(errorHandler);

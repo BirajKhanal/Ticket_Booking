@@ -256,3 +256,32 @@ export const createBooking = async (
 		created: true,
 	};
 };
+
+export const listBookings = async (userId: string): Promise<Booking[]> => {
+	const bookings = await pool.query<BookingRow>(
+		`SELECT id, event_id, status, total, failure_reason, expires_at, created_at
+		 FROM bookings
+		 WHERE user_id = $1
+		 ORDER BY created_at DESC
+		 LIMIT 50`,
+		[userId],
+	);
+
+	if (bookings.rows.length === 0) return [];
+
+	const items = await pool.query<BookingItemRow & { booking_id: string }>(
+		`SELECT bi.booking_id, t.code, bi.quantity, bi.unit_price
+		 FROM booking_items bi
+		 JOIN ticket_tiers t ON t.id = bi.tier_id
+		 WHERE bi.booking_id = ANY($1)
+		 ORDER BY t.code`,
+		[bookings.rows.map((b) => b.id)],
+	);
+
+	return bookings.rows.map((row) =>
+		toBooking(
+			row,
+			items.rows.filter((item) => item.booking_id === row.id),
+		),
+	);
+};
