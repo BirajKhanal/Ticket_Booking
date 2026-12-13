@@ -5,6 +5,20 @@
 	box-sizing: border-box;
 }
 
+:root {
+	--text: #1a1a1a;
+	--muted: #6b6b6b;
+	--border: #e2e2e2;
+	--surface: #ffffff;
+	--background: #fafafa;
+	--accent: #2f5bea;
+	--warning-bg: #fff6e0;
+	--warning-text: #8a5a00;
+	--error-bg: #fdecec;
+	--error-text: #a32020;
+	--radius: 10px;
+}
+
 body {
 	margin: 0;
 	font-family:
@@ -14,12 +28,174 @@ body {
 		Roboto,
 		sans-serif;
 	line-height: 1.5;
-	color: #1a1a1a;
-	background: #fafafa;
+	color: var(--text);
+	background: var(--background);
 }
 
 #root {
 	max-width: 960px;
 	margin: 0 auto;
 	padding: 1.5rem;
+}
+
+h1,
+h2,
+p {
+	margin: 0;
+}
+
+button {
+	font: inherit;
+	cursor: pointer;
+}
+
+button:disabled {
+	cursor: not-allowed;
+}
+
+button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+}
+
+.status {
+	color: var(--muted);
+}
+
+/* Event header */
+
+.event-header {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.event-header h1 {
+	font-size: 1.75rem;
+}
+
+.event-header__user,
+.event-header__meta {
+	color: var(--muted);
+}
+
+.event-header__user {
+	font-size: 0.85rem;
+}
+
+/* Banners */
+
+.banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	padding: 0.75rem 1rem;
+	border-radius: var(--radius);
+}
+
+.banner--warning {
+	background: var(--warning-bg);
+	color: var(--warning-text);
+}
+
+.banner--error {
+	background: var(--error-bg);
+	color: var(--error-text);
+}
+
+.banner button {
+	padding: 0.4rem 0.9rem;
+	border: 1px solid currentColor;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+}
+
+/* Tier cards */
+
+.tier-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 1rem;
+}
+
+.tier-card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 1.25rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.tier-card--sold-out {
+	opacity: 0.55;
+}
+
+.tier-card__header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.tier-card__name {
+	font-size: 1.1rem;
+}
+
+.tier-card__price {
+	font-size: 1.25rem;
+	font-weight: 600;
+}
+
+.tier-card__availability {
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.tier-card__availability--low {
+	color: var(--warning-text);
+	font-weight: 600;
+}
+
+/* Quantity stepper */
+
+.stepper {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.stepper button {
+	width: 2.5rem;
+	height: 2.5rem;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface);
+	font-size: 1.25rem;
+	line-height: 1;
+}
+
+.stepper button:not(:disabled):hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.stepper button:disabled {
+	opacity: 0.4;
+}
+
+.stepper span {
+	min-width: 1.5rem;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
 }
