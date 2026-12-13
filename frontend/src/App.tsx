@@ -1,7 +1,9 @@
 import { useState } from 'react';
 
 import { CartSummary } from './components/CartSummary';
+import { MyBookings } from './components/MyBookings';
 import { TierCard } from './components/TierCard';
+import { useBookings } from './hooks/useBookings';
 import { useCheckout } from './hooks/useCheckout';
 import { useEvent } from './hooks/useEvent';
 import { maxSelectable } from './lib/cart';
@@ -17,6 +19,7 @@ const EMPTY_CART: Record<TierCode, number> = { VIP: 0, FRONT_ROW: 0, GA: 0 };
 function App() {
 	const { event, error, loading, refresh } = useEvent(EVENT_ID);
 	const { state, checkout, reset } = useCheckout(EVENT_ID);
+	const { bookings, error: bookingsError, refresh: refreshBookings } = useBookings();
 	const [cart, setCart] = useState(EMPTY_CART);
 	const [paymentOutcome, setPaymentOutcome] = useState<PaymentOutcome | undefined>();
 
@@ -58,6 +61,7 @@ function App() {
 		const booking = await checkout(items, paymentOutcome);
 		if (booking?.status === 'CONFIRMED') setCart(EMPTY_CART);
 		refresh();
+		refreshBookings();
 	};
 
 	return (
@@ -132,6 +136,8 @@ function App() {
 					onBook={handleBook}
 				/>
 			</div>
+
+			<MyBookings bookings={bookings} tiers={event.tiers} error={bookingsError} />
 		</main>
 	);
 }
