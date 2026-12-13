@@ -1,13 +1,27 @@
 import { useRef, useState } from 'react';
 
-import { ApiError, createBooking } from '../api/client';
+import { ApiError, createBooking, getBooking } from '../api/client';
 import type { Booking, BookingItemInput, PaymentOutcome } from '../types';
 
 type CheckoutState =
 	| { status: 'idle' }
 	| { status: 'submitting' }
+	| { status: 'pending' }
 	| { status: 'done'; booking: Booking }
 	| { status: 'error'; error: ApiError };
+
+const POLL_MS = 1000;
+const MAX_POLLS = 20;
+
+// pending only shows up when a retry hits a booking thats still paying, so just wait it out
+const waitForResult = async (booking: Booking) => {
+	let current = booking;
+	for (let i = 0; i < MAX_POLLS && current.status === 'PENDING'; i++) {
+		await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+		current = await getBooking(current.id);
+	}
+	return current;
+};
 
 export const useCheckout = (eventId: string) => {
 	const [state, setState] = useState<CheckoutState>({ status: 'idle' });
@@ -23,11 +37,16 @@ export const useCheckout = (eventId: string) => {
 
 		setState({ status: 'submitting' });
 		try {
-			const booking = await createBooking(
+			let booking = await createBooking(
 				{ eventId, items, paymentOutcome },
 				attempt.current.key,
 			);
-			attempt.current = null;
+			if (booking.status === 'PENDING') {
+				setState({ status: 'pending' });
+				booking = await waitForResult(booking);
+			}
+			// still pending after polling, keep the key so booking again just replays it
+			if (booking.status !== 'PENDING') attempt.current = null;
 			setState({ status: 'done', booking });
 			return booking;
 		} catch (err) {

@@ -5,6 +5,7 @@ import { TierCard } from './components/TierCard';
 import { useCheckout } from './hooks/useCheckout';
 import { useEvent } from './hooks/useEvent';
 import { maxSelectable } from './lib/cart';
+import { friendlyError } from './lib/errors';
 import { formatDateTime, formatPrice } from './lib/format';
 import { getUserId } from './lib/user';
 import type { PaymentOutcome, TierCode } from './types';
@@ -88,9 +89,24 @@ function App() {
 					try again.
 				</div>
 			)}
+			{state.status === 'done' && state.booking.status === 'EXPIRED' && (
+				<div className="banner banner--error" role="alert">
+					Your hold expired before payment went through, tickets were released. Try again.
+				</div>
+			)}
+			{state.status === 'done' && state.booking.status === 'PENDING' && (
+				<div className="banner banner--warning" role="status">
+					Taking longer than usual. Hit book again to check, you wont be charged twice
+				</div>
+			)}
+			{state.status === 'pending' && (
+				<div className="banner banner--warning" role="status">
+					Finishing your booking…
+				</div>
+			)}
 			{state.status === 'error' && (
 				<div className="banner banner--error" role="alert">
-					{state.error.message}
+					{friendlyError(state.error)}
 				</div>
 			)}
 
@@ -112,7 +128,7 @@ function App() {
 					items={items}
 					paymentOutcome={paymentOutcome}
 					onPaymentOutcomeChange={setPaymentOutcome}
-					submitting={state.status === 'submitting'}
+					submitting={state.status === 'submitting' || state.status === 'pending'}
 					onBook={handleBook}
 				/>
 			</div>
