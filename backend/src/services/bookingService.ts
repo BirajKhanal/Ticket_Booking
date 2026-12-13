@@ -10,6 +10,7 @@ import type { PoolClient } from 'pg';
 import { AppError } from '../lib/errors.js';
 import { config } from '../config.js';
 import { pool, withTransaction } from '../db/pool.js';
+import { chargePayment } from './paymentService.js';
 
 interface BookingRow {
 	id: string;
@@ -174,6 +175,54 @@ const findReplayBookingId = async (
 	return existing.rows[0].id;
 };
 
+const confirmBooking = async (bookingId: string): Promise<boolean> => {
+	const result = await pool.query(
+		"UPDATE bookings SET status = 'CONFIRMED' WHERE id = $1 AND status = 'PENDING'",
+		[bookingId],
+	);
+	return result.rowCount === 1;
+};
+
+export const releaseBooking = async (
+	bookingId: string,
+	status: 'FAILED' | 'EXPIRED',
+	reason: string,
+): Promise<boolean> =>
+	withTransaction(async (client) => {
+		// only the transaction that flips PENDING gets a row back,
+		// so stock is restored exactly once
+		const updated = await client.query(
+			"UPDATE bookings SET status = $2, failure_reason = $3 WHERE id = $1 AND status = 'PENDING' RETURNING id",
+			[bookingId, status, reason],
+		);
+
+		if (updated.rows.length === 0) {
+			return false;
+		}
+
+		const items = await client.query<{ tier_id: string; quantity: number; code: TierCode }>(
+			`SELECT b.tier_id, b.quantity, t.code
+			FROM booking_items b
+			JOIN ticket_tiers t ON t.id = b.tier_id
+			WHERE b.booking_id = $1`,
+			[bookingId],
+		);
+
+		// same lock order as reserve
+		const sorted = [...items.rows].sort((a, b) =>
+			a.code < b.code ? -1 : a.code > b.code ? 1 : 0,
+		);
+
+		for (const item of sorted) {
+			await client.query(
+				'UPDATE ticket_tiers SET available_quantity = available_quantity + $1 WHERE id = $2',
+				[item.quantity, item.tier_id],
+			);
+		}
+
+		return true;
+	});
+
 export const createBooking = async (
 	input: CreateBookingInput,
 ): Promise<{ booking: Booking; created: boolean }> => {
@@ -188,6 +237,18 @@ export const createBooking = async (
 			booking: await getBooking(existingId, input.userId),
 			created: false,
 		};
+	}
+
+	const reserved = await getBooking(bookingId, input.userId);
+	const payment = await chargePayment(bookingId, reserved.total, input.paymentOutcome);
+
+	if (payment.ok) {
+		const confirmed = await confirmBooking(bookingId);
+		if (!confirmed) {
+			console.warn(`Booking ${bookingId} expired before payment confirmed`);
+		}
+	} else {
+		await releaseBooking(bookingId, 'FAILED', payment.reason ?? 'Payment failed');
 	}
 
 	return {

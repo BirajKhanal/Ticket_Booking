@@ -32,6 +32,7 @@ export interface CreateBookingInput {
 	idempotencyKey: string;
 	eventId: string;
 	items: BookingItemInput[];
+	paymentOutcome?: PaymentOutcome;
 }
 
 export interface Booking {
@@ -47,4 +48,11 @@ export interface Booking {
 		quantity: number;
 		unitPrice: number;
 	}[];
+}
+
+export type PaymentOutcome = 'success' | 'fail';
+
+export interface PaymentResult {
+	ok: boolean;
+	reason?: string;
 }
