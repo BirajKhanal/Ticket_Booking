@@ -6,7 +6,11 @@ export const formatPrice = (amount: number) => usd.format(amount);
 // with this there is not ambiguity
 export const formatDateTime = (iso: string) =>
 	new Intl.DateTimeFormat(undefined, {
-		dateStyle: 'full',
-		timeStyle: 'short',
+		weekday: 'long',
+		year: 'numeric',
+		month: 'long',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
 		timeZoneName: 'short',
 	}).format(new Date(iso));

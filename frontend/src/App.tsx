@@ -1,11 +1,13 @@
 import { useState } from 'react';
 
+import { CartSummary } from './components/CartSummary';
 import { TierCard } from './components/TierCard';
+import { useCheckout } from './hooks/useCheckout';
 import { useEvent } from './hooks/useEvent';
 import { maxSelectable } from './lib/cart';
-import { formatDateTime } from './lib/format';
+import { formatDateTime, formatPrice } from './lib/format';
 import { getUserId } from './lib/user';
-import type { TierCode } from './types';
+import type { PaymentOutcome, TierCode } from './types';
 
 const EVENT_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -13,7 +15,9 @@ const EMPTY_CART: Record<TierCode, number> = { VIP: 0, FRONT_ROW: 0, GA: 0 };
 
 function App() {
 	const { event, error, loading, refresh } = useEvent(EVENT_ID);
+	const { state, checkout, reset } = useCheckout(EVENT_ID);
 	const [cart, setCart] = useState(EMPTY_CART);
+	const [paymentOutcome, setPaymentOutcome] = useState<PaymentOutcome | undefined>();
 
 	if (loading) {
 		return (
@@ -36,6 +40,25 @@ function App() {
 		);
 	}
 
+	// same array goes to the summary and the request, so what you see is what gets booked
+	const items = event.tiers
+		.map((tier) => ({
+			tier: tier.code,
+			quantity: Math.min(cart[tier.code], maxSelectable(tier)),
+		}))
+		.filter((item) => item.quantity > 0);
+
+	const handleQuantityChange = (code: TierCode, quantity: number) => {
+		setCart((current) => ({ ...current, [code]: quantity }));
+		if (state.status === 'done' || state.status === 'error') reset();
+	};
+
+	const handleBook = async () => {
+		const booking = await checkout(items, paymentOutcome);
+		if (booking?.status === 'CONFIRMED') setCart(EMPTY_CART);
+		refresh();
+	};
+
 	return (
 		<main className="page">
 			<header className="event-header">
@@ -53,19 +76,46 @@ function App() {
 				</div>
 			)}
 
-			<section className="tier-grid" aria-label="Ticket tiers">
-				{event.tiers.map((tier) => (
-					<TierCard
-						key={tier.id}
-						tier={tier}
-						// If someone else bought tickets meanwhile, never show more than is left.
-						quantity={Math.min(cart[tier.code], maxSelectable(tier))}
-						onChange={(quantity) =>
-							setCart((current) => ({ ...current, [tier.code]: quantity }))
-						}
-					/>
-				))}
-			</section>
+			{state.status === 'done' && state.booking.status === 'CONFIRMED' && (
+				<div className="banner banner--success" role="status">
+					Booked! {formatPrice(state.booking.total)} paid. Booking id{' '}
+					{state.booking.id.slice(0, 8)}
+				</div>
+			)}
+			{state.status === 'done' && state.booking.status === 'FAILED' && (
+				<div className="banner banner--error" role="alert">
+					{state.booking.failureReason ?? 'Payment failed'}. Your tickets were released,
+					try again.
+				</div>
+			)}
+			{state.status === 'error' && (
+				<div className="banner banner--error" role="alert">
+					{state.error.message}
+				</div>
+			)}
+
+			<div className="checkout-layout">
+				<section className="tier-grid" aria-label="Ticket tiers">
+					{event.tiers.map((tier) => (
+						<TierCard
+							key={tier.id}
+							tier={tier}
+							// someone else might of bought some meanwhile, never show more than whats left
+							quantity={Math.min(cart[tier.code], maxSelectable(tier))}
+							onChange={(quantity) => handleQuantityChange(tier.code, quantity)}
+						/>
+					))}
+				</section>
+
+				<CartSummary
+					tiers={event.tiers}
+					items={items}
+					paymentOutcome={paymentOutcome}
+					onPaymentOutcomeChange={setPaymentOutcome}
+					submitting={state.status === 'submitting'}
+					onBook={handleBook}
+				/>
+			</div>
 		</main>
 	);
 }
