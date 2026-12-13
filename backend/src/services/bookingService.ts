@@ -1,9 +1,46 @@
 import { createHash } from 'node:crypto';
-import type { Booking, BookingItemInput, CreateBookingInput, TierCode } from '../types.js';
+import type {
+	Booking,
+	BookingItemInput,
+	CreateBookingInput,
+	TierCode,
+	BookingStatus,
+} from '../types.js';
 import type { PoolClient } from 'pg';
 import { AppError } from '../lib/errors.js';
 import { config } from '../config.js';
-import { withTransaction } from '../db/pool.js';
+import { pool, withTransaction } from '../db/pool.js';
+
+interface BookingRow {
+	id: string;
+	event_id: string;
+	status: BookingStatus;
+	total: string;
+	failure_reason: string | null;
+	expires_at: Date;
+	created_at: Date;
+}
+
+interface BookingItemRow {
+	code: TierCode;
+	quantity: number;
+	unit_price: string;
+}
+
+const toBooking = (row: BookingRow, items: BookingItemRow[]): Booking => ({
+	id: row.id,
+	eventId: row.event_id,
+	status: row.status,
+	total: Number(row.total),
+	failureReason: row.failure_reason,
+	expiresAt: row.expires_at.toISOString(),
+	createdAt: row.created_at.toISOString(),
+	items: items.map((item) => ({
+		tier: item.code,
+		quantity: item.quantity,
+		unitPrice: Number(item.unit_price),
+	})),
+});
 
 // sorted so every transaction locks tier rows in the same order to prevent deadlocks
 const normalizeItems = (items: BookingItemInput[]): BookingItemInput[] => {
@@ -94,9 +131,67 @@ const reserve = async (
 	return bookingId;
 };
 
-export const createBooking = async (input: CreateBookingInput): Promise<string | null> => {
+export const getBooking = async (bookingId: string, userId: string): Promise<Booking> => {
+	const booking = await pool.query<BookingRow>(
+		'SELECT id, event_id, status, total, failure_reason, expires_at, created_at FROM bookings WHERE id = $1 AND user_id = $2',
+		[bookingId, userId],
+	);
+
+	if (booking.rows.length === 0) {
+		throw new AppError('Booking not found', 404, 'BOOKING_NOT_FOUND');
+	}
+
+	const items = await pool.query<BookingItemRow>(
+		`SELECT t.code, b.quantity, b.unit_price
+		FROM booking_items b
+		JOIN ticket_tiers t ON t.id = b.tier_id
+		WHERE b.booking_id = $1
+		ORDER BY t.code`,
+		[bookingId],
+	);
+
+	return toBooking(booking.rows[0], items.rows);
+};
+
+const findReplayBookingId = async (
+	input: CreateBookingInput,
+	requestHash: string,
+): Promise<string> => {
+	const existing = await pool.query<{ id: string; request_hash: string }>(
+		'SELECT id, request_hash FROM bookings WHERE user_id = $1 AND idempotency_key = $2',
+		[input.userId, input.idempotencyKey],
+	);
+
+	// this is using index 0, cause reserve returning null means on conflict found the key
+	if (existing.rows[0].request_hash !== requestHash) {
+		throw new AppError(
+			'Idempotency key was already used for a different request',
+			422,
+			'IDEMPOTENCY_KEY_REUSED',
+		);
+	}
+
+	return existing.rows[0].id;
+};
+
+export const createBooking = async (
+	input: CreateBookingInput,
+): Promise<{ booking: Booking; created: boolean }> => {
 	const items = normalizeItems(input.items);
 	const requestHash = hashRequest(input.eventId, items);
 
-	return withTransaction((client) => reserve(client, input, items, requestHash));
+	const bookingId = await withTransaction((client) => reserve(client, input, items, requestHash));
+
+	if (bookingId === null) {
+		const existingId = await findReplayBookingId(input, requestHash);
+		return {
+			booking: await getBooking(existingId, input.userId),
+			created: false,
+		};
+	}
+
+	return {
+		booking: await getBooking(bookingId, input.userId),
+		created: true,
+	};
 };
