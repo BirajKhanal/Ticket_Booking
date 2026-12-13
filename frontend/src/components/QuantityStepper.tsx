@@ -6,7 +6,7 @@ interface Props {
 }
 
 export const QuantityStepper = ({ value, max, onChange, label }: Props) => (
-	<div className="stepper">
+	<div className="stepper" role="group" aria-label={`${label} quantity`}>
 		<button
 			type="button"
 			onClick={() => onChange(value - 1)}

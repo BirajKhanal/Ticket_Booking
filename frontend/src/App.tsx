@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { CartSummary } from './components/CartSummary';
 import { MyBookings } from './components/MyBookings';
@@ -22,6 +22,17 @@ function App() {
 	const { bookings, error: bookingsError, refresh: refreshBookings } = useBookings();
 	const [cart, setCart] = useState(EMPTY_CART);
 	const [paymentOutcome, setPaymentOutcome] = useState<PaymentOutcome | undefined>();
+	const resultRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		if (state.status === 'done' || state.status === 'error' || state.status === 'pending') {
+			const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			resultRef.current?.scrollIntoView({
+				behavior: reduceMotion ? 'auto' : 'smooth',
+				block: 'nearest',
+			});
+		}
+	}, [state.status]);
 
 	if (loading) {
 		return (
@@ -70,7 +81,7 @@ function App() {
 				<p className="event-header__user">Signed in as {getUserId()} (mock user)</p>
 				<h1>{event.name}</h1>
 				<p className="event-header__meta">
-					{event.venue} ·{' '}
+					{event.venue} · Starts{' '}
 					<time dateTime={event.startsAt}>{formatDateTime(event.startsAt)}</time>
 				</p>
 			</header>
@@ -81,36 +92,42 @@ function App() {
 				</div>
 			)}
 
-			{state.status === 'done' && state.booking.status === 'CONFIRMED' && (
-				<div className="banner banner--success" role="status">
-					Booked! {formatPrice(state.booking.total)} paid. Booking id{' '}
-					{state.booking.id.slice(0, 8)}
-				</div>
-			)}
-			{state.status === 'done' && state.booking.status === 'FAILED' && (
-				<div className="banner banner--error" role="alert">
-					{state.booking.failureReason ?? 'Payment failed'}. Your tickets were released,
-					try again.
-				</div>
-			)}
-			{state.status === 'done' && state.booking.status === 'EXPIRED' && (
-				<div className="banner banner--error" role="alert">
-					Your hold expired before payment went through, tickets were released. Try again.
-				</div>
-			)}
-			{state.status === 'done' && state.booking.status === 'PENDING' && (
-				<div className="banner banner--warning" role="status">
-					Taking longer than usual. Hit book again to check, you wont be charged twice
-				</div>
-			)}
-			{state.status === 'pending' && (
-				<div className="banner banner--warning" role="status">
-					Finishing your booking…
-				</div>
-			)}
-			{state.status === 'error' && (
-				<div className="banner banner--error" role="alert">
-					{friendlyError(state.error)}
+			{state.status !== 'idle' && state.status !== 'submitting' && (
+				<div ref={resultRef} className="checkout-result">
+					{state.status === 'done' && state.booking.status === 'CONFIRMED' && (
+						<div className="banner banner--success" role="status">
+							Booked! {formatPrice(state.booking.total)} paid. Booking id{' '}
+							{state.booking.id.slice(0, 8)}
+						</div>
+					)}
+					{state.status === 'done' && state.booking.status === 'FAILED' && (
+						<div className="banner banner--error" role="alert">
+							{state.booking.failureReason ?? 'Payment failed'}. Your tickets were
+							released, try again.
+						</div>
+					)}
+					{state.status === 'done' && state.booking.status === 'EXPIRED' && (
+						<div className="banner banner--error" role="alert">
+							Your hold expired before payment went through, tickets were released.
+							Try again.
+						</div>
+					)}
+					{state.status === 'done' && state.booking.status === 'PENDING' && (
+						<div className="banner banner--warning" role="status">
+							Taking longer than usual. Hit book again to check, you wont be charged
+							twice
+						</div>
+					)}
+					{state.status === 'pending' && (
+						<div className="banner banner--warning" role="status">
+							Finishing your booking…
+						</div>
+					)}
+					{state.status === 'error' && (
+						<div className="banner banner--error" role="alert">
+							{friendlyError(state.error)}
+						</div>
+					)}
 				</div>
 			)}
 
