@@ -2,8 +2,6 @@
 
 A concert ticket booking app. React + TypeScript frontend, Node + TypeScript (Express) backend, Postgres for storage.
 
-Work in progress: the backend is done, the UI and the full design write-up are still to come.
-
 ## Tech
 
 - **Frontend:** React 19, Vite, TypeScript
@@ -98,6 +96,19 @@ Tiers are always locked in the same order within a booking, so two multi-tier bo
 
 I load tested this with 200 concurrent requests for 50 VIP tickets (20% of payments failing at random): exactly 50 tickets accounted for, no errors, nothing stuck in `PENDING`, p95 around 430 ms on a single instance.
 
+## Frontend
+
+One page: the event, a card per tier, an order summary and your bookings underneath.
+
+- Availability refreshes every 5 seconds. You can't pick more than what's left (or more than 10 per tier), and if someone else buys in the meantime your quantity gets lowered to match.
+- The summary total is only a preview, the booking response has the real total from the server.
+- Each checkout attempt gets its own `Idempotency-Key`. If the request fails on the network the key is kept, so hitting Book again replays the same request instead of booking twice. The key is thrown away once the server answers or you change the cart.
+- Every outcome has its own message: confirmed, payment failed (tickets released), sold out ("Only 3 VIP tickets left"), network error, and still pending. Pending only happens when a retry lands while the first request is still paying, so the app checks the booking every second until it settles.
+- A "Simulated payment" dropdown lets you force success or failure, handy for trying the failure path.
+- The user is a random id kept in `localStorage`, so your bookings survive a reload.
+- Prices are always USD. Event times show in your own timezone.
+- If something crashes while rendering you get an error message with a reload button, not a blank page.
+
 ## Database
 
 Schema is plain SQL in `backend/src/db/migrations`, applied by a small runner (`migrate.ts`) that tracks what's run in `schema_migrations`. It takes an advisory lock first, so if several instances start at once only one runs migrations.
@@ -139,7 +150,121 @@ The seed creates "Summer Night Live" with 50 VIP ($100), 100 Front Row ($50) and
 │       ├── seed.ts        # seed data
 │       ├── migrations/    # schema as numbered SQL files
 │       └── init/          # creates the test DB on first Docker start
-├── frontend/src/          # React app
+├── frontend/src/
+│   ├── main.tsx           # entry, wraps the app in an error boundary
+│   ├── App.tsx            # the page: cart state, checkout, result banners
+│   ├── types.ts           # API types (copied from the backend)
+│   ├── api/client.ts      # fetch wrapper, adds X-User-Id, turns errors into ApiError
+│   ├── hooks/
+│   │   ├── useEvent.ts         # event + availability, polls every 5s
+│   │   ├── useCheckout.ts      # booking request, idempotency key, pending polling
+│   │   └── useBookings.ts      # your bookings
+│   ├── components/        # tier card, quantity stepper, cart summary, bookings list
+│   └── lib/               # price/date formatting, mock user, cart limits, error messages
 ├── docker-compose.yml
 └── package.json           # workspace root and scripts
 ```
+
+## Non-Functional Requirements
+
+## Availability
+
+four nines (99.99%) means a server downtime is about 52 minutes a year or about 4.3 minutes a month. That's too little time for person to notice and fix. So, to achieve this, there can be no single point of failure and has to be handled automatically.
+
+**For API**
+
+- Run at least 3 instance across 3 availability zones behind a load balance.
+- The load balancer calls `/health` and stops sending traffic to an instance that fails. The `/health` already checks the db connection and returns 503 if it cannot reach.
+- This works cause the api keeps no state and every hold is in the postgres. this way any instance can serve any request and losing one loses nothing
+
+**What if instance dies halfway when booking** (after reserving the ticket, before payment finishes)
+
+- Tickets are held as pending booking with `expires_at`.
+- The expiry sweeper on any surviving instance releases them when the hold expires
+
+**If client times out**
+
+- The client retries with the same `Idempotency-key`.
+- Server return the original booking and does not create a new one, so retrying is safe.
+
+**Database goes down**
+
+- This is the real single point of failure problem
+- For this we can use managed postgres with primary plus a standby in another zone and kept in sync.
+- If primary dies, standby is automatically promoted.
+
+**Few key things**
+
+- Migration take an advisory lock, so several instance starting at once is safe.
+- Graceful shutdown is there. `SIGTERM` stops taking request and finishes the ones in flight and stops sweeper.
+- Sweeper runs on every instance and that is fine cause `WHERE status = 'PENDING'` guard means hold is released exaclty once even though multiple instance is running
+
+In short, api is stateless and runs as several instance across availability zones behind load balancer. Postgres is only stateful so a managed primary with standby in another zone that is in sync and promote automatically. Failover takes under a minutes and does not lose confirmed booking.
+
+## Scale (1M daily users, 50k at the same time)
+
+**Reads are the real load**
+
+- The frontend refreshes availability every 5s, so 50k people at the same time would be 50k/5 will be about 10,000 requests per second to `GET /events/:id`
+
+**Booking are small by comparison**
+
+- Say 10% of daily users buy: 100k booking per day, about 1-2 per second average
+- A hot sale is the peak: 50k people trying in the first few minutes is roughly around few hundred per second
+- Stock is only 650 tickets, so most of those attempts end up sold out. the `Update ... WHERE available_quantity >=n` simply matches no row and nothing gets written and the transaction rolls back
+
+**Reads (10k/s)**
+
+- Cache the event endpoint at a CDN for 1-2 seconds. Every edge location then sends only one request per second to our server, whether 10 or 10,000 users are watching
+- Slightly old count is fine cause the booking is always checked against DB.
+- If we don't want to use CDN, we can use postgres read replica or redis.
+
+**API**
+
+- Is stateless, so add instances as load grows.
+
+## Performance (p95 < 500ms)
+
+Measured this using 200 concurrent booking requests with only one instance and got p50 220ms and p95 426ms and 0 errors
+
+**Where the time goes**
+
+- About 150ms is just simulated payment
+- The db transaction itself is few ms
+- The rest is coming from waiting for a db connection
+
+**Why it stays fast under load**
+
+- Payment is outside the transaction, and a slow payment will not hold the row or block other users
+- Short transaction cause one statement checks and update. So, no separate read then write.
+
+## Trade-offs
+
+**Reserve before pay**
+
+- Tickets are held while payment runs, so a tier can look sold out for a moment and come back if that payment fails
+- Other way is pay first then reserve, but then we charge people for tickets that might be gone. that is worse
+
+**Hold is 5 minutes and sweeper runs every 30s**
+
+- If server dies mid booking, those tickets are stuck for about 5.5 minutes before sweeper gives them back
+- Shorter hold means faster recovery but more chance of expiring a slow payment
+
+**Postgres row lock instead of redis counter**
+
+- Simpler and can't go out of sync with db
+- But every booking for same tier waits on the same row. Fine for this size, for bigger we can split tier stock into several rows
+
+**Polling instead of websockets**
+
+- Availability in UI can be up to 5s old
+- It's fine cause booking is always checked against db, and polling is way easier to cache than 50k open connections
+
+**Things that are mocked or skipped**
+
+- Users are mocked, `X-User-Id` is just trusted. In real system it would come from a verified auth token
+- Payment is simulated. Real provider would confirm by webhook, and idempotency key would be passed to provider too so it does not charge twice
+- Types are copied between frontend and backend instead of shared package. Less setup but they can drift apart
+- No automated tests. Race, idempotency, payment fail and sweeper was checked with scripts and `yarn loadtest` checks no oversell and p95. Next would be vitest + supertest against test db
+- Bookings list is capped at 50, no pagination
+- UI is hardcoded to the seeded event, api supports more

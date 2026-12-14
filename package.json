@@ -24,6 +24,7 @@
 		"db:setup": "yarn workspace @ticket-booking/backend db:migrate && yarn workspace @ticket-booking/backend db:seed",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
+		"loadtest": "node scripts/loadtest.mjs",
 		"dev": "concurrently  -n api,web -c blue,magenta \"yarn workspace @ticket-booking/backend dev\" \"yarn workspace @ticket-booking/frontend dev\"",
 		"test": "yarn workspace @ticket-booking/backend test",
 		"typecheck": "concurrently \"yarn workspace @ticket-booking/backend typecheck\" \"yarn workspace @ticket-booking/frontend typecheck\"",
